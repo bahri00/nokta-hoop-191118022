@@ -1,0 +1,11 @@
+{
+  "id": "esc_graph_algorithms",
+  "status": "pending",
+  "topic": "graph algorithms",
+  "requesterId": "student_demo",
+  "mentorId": null,
+  "createdAt": "2026-05-12T10:00:00.000Z",
+  "notes": [
+    "Hamiltonian cycle aciklamasi icin mentor destegi istendi."
+  ]
+}
