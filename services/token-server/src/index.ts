@@ -27,6 +27,12 @@ import {
 
 import { DEMO_USERS, getDemoUser } from './demoUsers.ts';
 import { decideMascotActionWithAi } from './mascotAi.ts';
+import {
+  getWikiEntry,
+  listWikiEntries,
+  writeEscalationToWiki,
+  type EscalationWritebackResult,
+} from './wikiWriteback.ts';
 
 type HealthResponse = {
   status: 'ok';
@@ -79,6 +85,11 @@ type CreateMentorSessionMessageBody = {
   author_name?: string;
   role?: MentorSessionMessageRole;
   text?: string;
+};
+
+type ResolveEscalationRequestBody = {
+  transcript?: CallTranscript;
+  requester_messages?: string[];
 };
 
 type MascotDecisionRequestBody = {
@@ -157,6 +168,7 @@ app.get('/', (_req, res) => {
     mentorMessages: '/escalations/{id}/messages',
     transcript: '/calls/default/{callId}/transcript',
     export: '/calls/default/{callId}/export?format=md',
+    wiki: '/wiki',
   });
 });
 
@@ -177,6 +189,52 @@ app.get('/users', (_req, res) => {
       nameLength: '2-80',
     },
   });
+});
+
+app.get('/wiki', async (req, res): Promise<void> => {
+  const query =
+    typeof req.query.query === 'string'
+      ? req.query.query
+      : typeof req.query.q === 'string'
+        ? req.query.q
+        : '';
+
+  try {
+    const entries = await listWikiEntries(query);
+    res.json({
+      count: entries.length,
+      entries,
+      query: query || null,
+    });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Wiki entries could not be loaded.';
+    res.status(500).json({ error: message });
+  }
+});
+
+app.get('/wiki/:slug', async (req, res): Promise<void> => {
+  const slug = req.params.slug?.trim();
+
+  if (!slug) {
+    res.status(400).json({ error: 'Invalid wiki slug.' });
+    return;
+  }
+
+  try {
+    const entry = await getWikiEntry(slug);
+
+    if (!entry) {
+      res.status(404).json({ error: 'Wiki entry not found.' });
+      return;
+    }
+
+    res.json(entry);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Wiki entry could not be loaded.';
+    res.status(500).json({ error: message });
+  }
 });
 
 app.post('/mascot/decide', async (req, res) => {
@@ -454,7 +512,7 @@ app.post('/escalations/:id/cancel', (req, res) => {
   res.json({ escalation: cancelled });
 });
 
-app.post('/escalations/:id/resolve', (req, res) => {
+app.post('/escalations/:id/resolve', async (req, res): Promise<void> => {
   const request = escalations.get(req.params.id);
   if (!request) {
     res.status(404).json({ error: 'Escalation not found.' });
@@ -462,15 +520,25 @@ app.post('/escalations/:id/resolve', (req, res) => {
   }
 
   const now = new Date().toISOString();
-  const resolved: EscalationRequest = {
+  let resolved: EscalationRequest = {
     ...request,
     status: 'resolved',
     resolvedAt: now,
     updatedAt: now,
   };
+  const body = req.body as ResolveEscalationRequestBody | undefined;
+  const writeback = await resolveEscalationWriteback(resolved, body);
+
+  resolved = {
+    ...resolved,
+    writebackStatus: writeback.status,
+    writebackSlug: writeback.slug,
+    writebackUpdatedAt: now,
+    writebackError: writeback.error,
+  };
   escalations.set(resolved.id, resolved);
 
-  res.json({ escalation: resolved });
+  res.json({ escalation: resolved, writeback });
 });
 
 app.get('/escalations/:id/messages', (req, res) => {
@@ -1035,4 +1103,107 @@ function normalizeStreamError(err: unknown): {
     return { status: 502, message };
   }
   return { status: 502, message };
+}
+
+async function resolveEscalationWriteback(
+  request: EscalationRequest,
+  body?: ResolveEscalationRequestBody,
+): Promise<EscalationWritebackResult> {
+  if (request.status === 'cancelled') {
+    return {
+      status: 'skipped',
+      error: 'Cancelled escalations do not produce writeback.',
+    };
+  }
+
+  let transcript = getResolveTranscript(body, request);
+
+  if (!transcript) {
+    try {
+      transcript = await getReadyTranscript({
+        callId: request.callId,
+        callType: request.callType,
+        language: transcriptionLanguage,
+      });
+    } catch (error) {
+      if (error instanceof TranscriptPendingError) {
+        return {
+          status: 'failed',
+          error: error.message,
+        };
+      }
+
+      const { message } = normalizeStreamError(error);
+      return {
+        status: 'failed',
+        error: message,
+      };
+    }
+  }
+
+  try {
+    return await writeEscalationToWiki({
+      request,
+      mentorMessages: mentorSessionMessages.get(request.id) ?? [],
+      transcript,
+      requesterMessages: getResolveRequesterMessages(body),
+    });
+  } catch (error) {
+    return {
+      status: 'failed',
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Wiki writeback failed unexpectedly.',
+    };
+  }
+}
+
+function getResolveRequesterMessages(
+  body?: ResolveEscalationRequestBody,
+): string[] | undefined {
+  if (!body || !Array.isArray(body.requester_messages)) {
+    return undefined;
+  }
+
+  return body.requester_messages
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+function getResolveTranscript(
+  body: ResolveEscalationRequestBody | undefined,
+  request: EscalationRequest,
+): CallTranscript | null {
+  const transcript = body?.transcript;
+
+  if (!isCallTranscript(transcript)) {
+    return null;
+  }
+
+  const callId = normalizeCallId(transcript.callId ?? '');
+  const callType = normalizeCallType(transcript.callType ?? '');
+
+  if (callId !== request.callId || callType !== request.callType) {
+    return null;
+  }
+
+  return transcript;
+}
+
+function isCallTranscript(value: unknown): value is CallTranscript {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+
+  const transcript = value as CallTranscript;
+  return (
+    transcript.status === 'ready' &&
+    typeof transcript.callId === 'string' &&
+    typeof transcript.callType === 'string' &&
+    typeof transcript.language === 'string' &&
+    typeof transcript.generatedAt === 'string' &&
+    Array.isArray(transcript.items)
+  );
 }

@@ -28,6 +28,10 @@ export type EscalationRequest = {
   updatedAt: string;
   acceptedAt?: string;
   resolvedAt?: string;
+  writebackStatus?: 'pending' | 'completed' | 'failed' | 'skipped';
+  writebackSlug?: string;
+  writebackUpdatedAt?: string;
+  writebackError?: string;
 };
 
 export type MentorSessionMessageRole = 'requester' | 'expert';

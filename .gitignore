@@ -17,6 +17,7 @@ __pycache__/
 services/tts-server/cache/
 services/tts-server/models/
 services/tts-server/.venv/
+services/token-server/data/
 
 # Environment and secrets
 .env

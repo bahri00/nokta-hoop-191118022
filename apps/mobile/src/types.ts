@@ -3,4 +3,5 @@ export type AppScreen =
   | 'mentorLive'
   | 'mentorQueue'
   | 'call'
-  | 'transcript';
+  | 'transcript'
+  | 'wiki';
