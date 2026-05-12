@@ -56,6 +56,7 @@ type MascotScreenProps = {
   onSendMessage: (message: string) => Promise<void>;
   onRequestExpert: (message?: string) => Promise<void>;
   onOpenMentorQueue: () => void;
+  onOpenKnowledgeBase: () => void;
   onOpenTranscript: () => void;
 };
 
@@ -76,6 +77,7 @@ export function MascotScreen({
   onSendMessage,
   onRequestExpert,
   onOpenMentorQueue,
+  onOpenKnowledgeBase,
   onOpenTranscript,
 }: MascotScreenProps) {
   const [draft, setDraft] = useState('');
@@ -411,6 +413,18 @@ export function MascotScreen({
               ]}
             >
               <Text style={styles.iconButtonText}>Mentor</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={conversationLocked}
+              onPress={onOpenKnowledgeBase}
+              style={({ pressed }) => [
+                styles.iconButton,
+                conversationLocked ? styles.disabledButton : null,
+                pressed && !conversationLocked ? styles.buttonPressed : null,
+              ]}
+            >
+              <Text style={styles.iconButtonText}>Wiki</Text>
             </Pressable>
           </View>
         </View>

@@ -7,11 +7,13 @@
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
     "build": "tsc",
+    "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@nokta-hoop/hoop-call": "file:../../packages/hoop-call",
     "@nokta-hoop/hoop-core": "file:../../packages/hoop-core",
+    "@nokta-hoop/hoop-wiki": "file:../../packages/hoop-wiki",
     "@stream-io/node-sdk": "^0.7.28",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",

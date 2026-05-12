@@ -1,4 +1,5 @@
 import type { CallTranscript } from '@nokta-hoop/hoop-call';
+import { Platform } from 'react-native';
 
 const TOKEN_SERVER_URL = process.env.EXPO_PUBLIC_TOKEN_SERVER_URL;
 
@@ -63,5 +64,13 @@ export function getTokenServerUrl(): string {
     throw new Error('EXPO_PUBLIC_TOKEN_SERVER_URL yapılandırılmamış.');
   }
 
-  return TOKEN_SERVER_URL.replace(/\/+$/, '');
+  const normalizedUrl = TOKEN_SERVER_URL.replace(/\/+$/, '');
+
+  if (Platform.OS !== 'android') {
+    return normalizedUrl;
+  }
+
+  return normalizedUrl
+    .replace('://localhost', '://10.0.2.2')
+    .replace('://127.0.0.1', '://10.0.2.2');
 }

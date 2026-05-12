@@ -18,6 +18,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import {
+  KnowledgeBaseScreen,
   MascotScreen,
   MentorLiveScreen,
   MentorQueueScreen,
@@ -44,6 +45,12 @@ import {
   createMentorSessionMessage,
   listMentorSessionMessages,
 } from './src/services/mentorSessionMessages';
+import {
+  getKnowledgeWikiEntry,
+  listKnowledgeWikiEntries,
+  type KnowledgeWikiEntryDetail,
+  type KnowledgeWikiListItem,
+} from './src/services/wiki';
 import { rootStyles } from './src/styles/rootStyles';
 import type { LeaveOptions, LeaveResult } from './src/features/video-call/types';
 import type { AppScreen } from './src/types';
@@ -98,6 +105,14 @@ function AppContent() {
   const [acceptingEscalationId, setAcceptingEscalationId] = useState<
     string | null
   >(null);
+  const [knowledgeEntries, setKnowledgeEntries] = useState<
+    KnowledgeWikiListItem[]
+  >([]);
+  const [knowledgeEntry, setKnowledgeEntry] =
+    useState<KnowledgeWikiEntryDetail | null>(null);
+  const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+  const [knowledgeError, setKnowledgeError] = useState<string | null>(null);
+  const [knowledgeQuery, setKnowledgeQuery] = useState('');
   const [mascotSpeaking, setMascotSpeaking] = useState(false);
   const [pendingExpertOffer, setPendingExpertOffer] =
     useState<PendingExpertOffer | null>(null);
@@ -191,6 +206,12 @@ function AppContent() {
   useEffect(() => {
     if (screen === 'mentorQueue') {
       void refreshMentorQueue();
+    }
+  }, [screen]);
+
+  useEffect(() => {
+    if (screen === 'wiki') {
+      void refreshKnowledgeBase();
     }
   }, [screen]);
 
@@ -531,7 +552,11 @@ function AppContent() {
 
     appendMascotMessage('assistant', returnMessage, context.escalationId);
     speakMascotMessage(returnMessage);
-    void resolveEscalation(context.escalationId).catch(() => undefined);
+    void resolveEscalation({
+      escalationId: context.escalationId,
+      requesterMessages,
+      transcript: result.transcript,
+    }).catch(() => undefined);
     setPendingTranscriptContext(null);
   }
 
@@ -700,6 +725,56 @@ function AppContent() {
       );
     } finally {
       setMentorLoading(false);
+    }
+  }
+
+  async function refreshKnowledgeBase(query = knowledgeQuery) {
+    setKnowledgeLoading(true);
+    setKnowledgeError(null);
+
+    try {
+      const entries = await listKnowledgeWikiEntries({ query });
+      setKnowledgeEntries(entries);
+
+      if (entries.length === 0) {
+        setKnowledgeEntry(null);
+        return;
+      }
+
+      const preferredSlug =
+        knowledgeEntry && entries.some((item) => item.entry.slug === knowledgeEntry.entry.slug)
+          ? knowledgeEntry.entry.slug
+          : entries[0]?.entry.slug;
+
+      if (!preferredSlug) {
+        setKnowledgeEntry(null);
+        return;
+      }
+
+      setKnowledgeEntry(await getKnowledgeWikiEntry(preferredSlug));
+    } catch (error) {
+      setKnowledgeError(
+        error instanceof Error
+          ? error.message
+          : 'Wiki kayitlari yuklenemedi.',
+      );
+    } finally {
+      setKnowledgeLoading(false);
+    }
+  }
+
+  async function openKnowledgeEntry(slug: string) {
+    setKnowledgeLoading(true);
+    setKnowledgeError(null);
+
+    try {
+      setKnowledgeEntry(await getKnowledgeWikiEntry(slug));
+    } catch (error) {
+      setKnowledgeError(
+        error instanceof Error ? error.message : 'Wiki kaydi yuklenemedi.',
+      );
+    } finally {
+      setKnowledgeLoading(false);
     }
   }
 
@@ -880,6 +955,23 @@ function AppContent() {
     );
   }
 
+  if (screen === 'wiki') {
+    return (
+      <KnowledgeBaseScreen
+        entries={knowledgeEntries}
+        error={knowledgeError}
+        loading={knowledgeLoading}
+        onBack={() => setScreen('mascot')}
+        onQueryChange={setKnowledgeQuery}
+        onRefresh={() => refreshKnowledgeBase(knowledgeQuery)}
+        onSearch={() => refreshKnowledgeBase(knowledgeQuery)}
+        onSelect={openKnowledgeEntry}
+        query={knowledgeQuery}
+        selectedEntry={knowledgeEntry}
+      />
+    );
+  }
+
   if (screen === 'mascot') {
     return (
       <MascotScreen
@@ -894,6 +986,7 @@ function AppContent() {
             : null
         }
         messages={messages}
+        onOpenKnowledgeBase={() => setScreen('wiki')}
         onOpenMentorQueue={() => setScreen('mentorQueue')}
         onOpenTranscript={() => setScreen('transcript')}
         onCancelExpertRequest={cancelExpertRequest}

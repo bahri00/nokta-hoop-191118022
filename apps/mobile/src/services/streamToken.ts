@@ -1,4 +1,4 @@
-const TOKEN_SERVER_URL = process.env.EXPO_PUBLIC_TOKEN_SERVER_URL;
+import { getTokenServerUrl } from './transcript';
 
 export type StreamTokenUser = {
   id: string;
@@ -15,11 +15,8 @@ export async function requestStreamUserToken(
   userId: string,
   userName: string,
 ): Promise<StreamTokenResponse> {
-  if (!TOKEN_SERVER_URL) {
-    throw new Error('EXPO_PUBLIC_TOKEN_SERVER_URL is not configured');
-  }
-
-  const response = await fetch(`${TOKEN_SERVER_URL}/token`, {
+  const tokenServerUrl = getTokenServerUrl();
+  const response = await fetch(`${tokenServerUrl}/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ user_id: userId, user_name: userName }),

@@ -1,4 +1,5 @@
 import type { EscalationRequest } from '@nokta-hoop/hoop-core';
+import type { CallTranscript } from '@nokta-hoop/hoop-call';
 
 import { getTokenServerUrl } from './transcript';
 
@@ -97,13 +98,31 @@ export async function cancelEscalation(
 }
 
 export async function resolveEscalation(
-  escalationId: string,
+  input:
+    | string
+    | {
+        escalationId: string;
+        transcript?: CallTranscript;
+        requesterMessages?: string[];
+      },
 ): Promise<EscalationRequest> {
+  const escalationId =
+    typeof input === 'string' ? input : input.escalationId;
   const response = await fetch(
     `${getTokenServerUrl()}/escalations/${encodeURIComponent(
       escalationId,
     )}/resolve`,
-    { method: 'POST' },
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:
+        typeof input === 'string'
+          ? undefined
+          : JSON.stringify({
+              requester_messages: input.requesterMessages,
+              transcript: input.transcript,
+            }),
+    },
   );
 
   return readEscalationResponse(response);

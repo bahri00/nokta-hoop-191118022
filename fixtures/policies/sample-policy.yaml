@@ -1,0 +1,11 @@
+version: 1
+defaultMode: hotl
+rules:
+  - id: expert-domain-graph
+    when:
+      anyOf:
+        - contains: "hamiltonian"
+        - contains: "np-complete"
+    then:
+      action: escalate
+      channel: mentor_queue
